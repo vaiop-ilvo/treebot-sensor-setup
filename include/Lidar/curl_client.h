@@ -8,7 +8,7 @@
 #include <thread>
 
 #include <Lidar/http_client.h>
-#include <ouster/impl/logging.h>
+#include <ouster/core/impl/logging.h>
 
 
 class CurlClient : public ouster::util::HttpClient {

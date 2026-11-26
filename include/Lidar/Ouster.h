@@ -2,16 +2,17 @@
 
 #include <chrono>
 #include <memory>
+#include <optional>
 
 #include <Lidar/QtPoint.h>
 #include <Lidar/curl_client.h>
 
-#include <ouster/client.h>
-#include <ouster/impl/build.h>
-#include <ouster/lidar_scan.h>
-#include <ouster/sensor_scan_source.h>
-#include <ouster/types.h>
-#include <ouster/xyzlut.h>
+#include <ouster/sensor/client.h>
+#include <ouster/core/impl/build.h>
+#include <ouster/core/lidar_frame.h>
+#include <ouster/sensor/sensor_frame_set_source.h>
+#include <ouster/core/types.h>
+#include <ouster/core/xyzlut.h>
 
 #include <Utils/MetaData.hpp>
 
@@ -19,7 +20,7 @@ class Ouster
 {
 private:
     std::string ip;
-    std::unique_ptr<ouster::sdk::sensor::SensorScanSource> sourceClient;
+    std::unique_ptr<ouster::sdk::sensor::SensorFrameSetSource> sourceClient;
     std::unique_ptr<CurlClient> httpClient;
 
     uint64_t frameId = 0;
@@ -29,9 +30,9 @@ private:
     uint64_t tsRef = 0;
     std::chrono::steady_clock::time_point tic;
 
-    ouster::sdk::core::XYZLut xyz_lut_;
+    std::optional<ouster::sdk::core::XYZLut> xyz_lut_;
     ouster::sdk::core::SensorInfo info_;
-    std::unique_ptr<ouster::sdk::core::LidarScan> scan_;
+    std::unique_ptr<ouster::sdk::core::LidarFrame> scan_;
 public:
     // Throws when the sensor cannot be reached
     explicit Ouster(const std::string& ip);

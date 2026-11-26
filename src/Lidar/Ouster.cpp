@@ -17,7 +17,7 @@ Ouster::Ouster(const std::string& ip) : ip(ip)
     // and wait for them to initialize.
     // After this, the source immediately begins collecting data in the
     // background
-    sourceClient = std::make_unique<ouster::sdk::sensor::SensorScanSource>(ip);
+    sourceClient = std::make_unique<ouster::sdk::sensor::SensorFrameSetSource>(ip);
     httpClient = std::make_unique<CurlClient>(ip);
 
     // Now we can print metadata about each sensor since it was collected by the
@@ -48,7 +48,7 @@ Ouster::Ouster(const std::string& ip) : ip(ip)
 
         // Pre-compute a table for efficiently calculating point clouds from
         // range
-        xyz_lut_ = ouster::sdk::core::make_xyz_lut(info_, true /* if extrinsics should be used or not */);
+        xyz_lut_.emplace(info_, true /* if extrinsics should be used or not */);
     }
 
     // Timing for fps
@@ -67,7 +67,7 @@ void Ouster::resetTimestamp()
 
 bool Ouster::scan(double timeoutSec)
 {
-    auto result = sourceClient->get_scan(timeoutSec);
+    auto result = sourceClient->get_frame(timeoutSec);
 
     // Do not overwrite the last scan when the queue is empty.
     if (!result.second) {
@@ -113,7 +113,7 @@ std::shared_ptr<std::vector<vaiop::QtPoint>> Ouster::getPointCloud()
     if (!scan_) return nullptr;
 
     // First compute a point cloud using the lookup table
-    auto ousterCloud = ouster::sdk::core::cartesian(*scan_, xyz_lut_);
+    auto ousterCloud = (*xyz_lut_)(*scan_);
     auto qCloud = std::make_shared<std::vector<vaiop::QtPoint>>();
     const Eigen::Index nPoints = ousterCloud.rows();
     qCloud->reserve(nPoints);
