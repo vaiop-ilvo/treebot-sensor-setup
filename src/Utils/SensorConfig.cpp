@@ -141,6 +141,11 @@ SensorConfig SensorConfig::load(const std::string& path)
     config.ros.classTopic = ros["classes_topic"].toString(QString::fromStdString(config.ros.classTopic)).toStdString();
     config.ros.publishOdom = ros["publish_odom"].toBool(config.ros.publishOdom);
     config.ros.odomTopic = ros["odom_topic"].toString(QString::fromStdString(config.ros.odomTopic)).toStdString();
+    config.ros.publishPoints = ros["publish_points"].toBool(config.ros.publishPoints);
+    config.ros.pointsTopic = ros["points_topic"].toString(QString::fromStdString(config.ros.pointsTopic)).toStdString();
+    config.ros.publishSegmentedPoints = ros["publish_segmented_points"].toBool(config.ros.publishSegmentedPoints);
+    config.ros.segmentedPointsTopic =
+        ros["segmented_points_topic"].toString(QString::fromStdString(config.ros.segmentedPointsTopic)).toStdString();
 
     const QJsonObject lidar = root["lidar"].toObject();
     config.lidarIp = lidar["ip"].toString(QString::fromStdString(config.lidarIp)).toStdString();

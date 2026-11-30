@@ -21,6 +21,8 @@ struct RosPublisher::Impl {
     rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom;
     rclcpp::Publisher<nav_msgs::msg::OccupancyGrid>::SharedPtr classes;
     rclcpp::Publisher<std_msgs::msg::String>::SharedPtr classNames;
+    rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr points;
+    rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr segmentedPoints;
     std::string classNamesJson;         // Published again when the node (re)starts
 
     void publishClassNames()
@@ -74,6 +76,15 @@ bool RosPublisher::start(const RosConfig& config, std::string& error)
         impl->classNames = node->create_publisher<std_msgs::msg::String>(
             config.classTopic.substr(0, config.classTopic.rfind('/')) + "/class_names",
             rclcpp::QoS(rclcpp::KeepLast(1)).reliable().transient_local());
+        // Clouds: newest only, best effort (sensor data); a reliable subscriber does not match, use best effort
+        if (config.publishPoints) {
+            impl->points = node->create_publisher<sensor_msgs::msg::PointCloud2>(config.pointsTopic,
+                                                                                 rclcpp::SensorDataQoS());
+        }
+        if (config.publishSegmentedPoints) {
+            impl->segmentedPoints = node->create_publisher<sensor_msgs::msg::PointCloud2>(
+                config.segmentedPointsTopic, rclcpp::SensorDataQoS());
+        }
         impl->node = node;
         impl->context = context;
         impl->publishClassNames();
@@ -92,6 +103,8 @@ void RosPublisher::stop()
     impl->odom.reset();
     impl->classes.reset();
     impl->classNames.reset();
+    impl->points.reset();
+    impl->segmentedPoints.reset();
     impl->node.reset();
     if (impl->context) {
         impl->context->shutdown("stopped");
@@ -128,6 +141,9 @@ void RosPublisher::publish(const ProcessedFrame& frame)
         if (frame.occupancy && impl->config.publishOccupancy) {
             impl->occupancy->publish(rosmsg::toOccupancyGrid(stamp, *frame.occupancy));
         }
+        if (frame.frame->cloud && impl->points) {
+            impl->points->publish(rosmsg::toPointCloud(stamp, *frame.frame->cloud));
+        }
     } catch (const std::exception&) {
         // Context shut down while publishing: the next frames are dropped by the check above
     }
@@ -148,6 +164,19 @@ void RosPublisher::publishClasses(uint64_t stampUs, const OccupancyMap& classMap
     }
     try {
         impl->classes->publish(grid);
+    } catch (const std::exception&) {
+    }
+}
+
+void RosPublisher::publishSegmentedCloud(uint64_t stampUs, const std::vector<vaiop::QtPoint>& cloud,
+                                         const std::vector<uint8_t>& labels)
+{
+    std::lock_guard<std::mutex> lock(impl->mutex);
+    if (!impl->node || !impl->segmentedPoints || labels.size() != cloud.size()) {
+        return;
+    }
+    try {
+        impl->segmentedPoints->publish(rosmsg::toSegmentedCloud(stampUs, cloud, labels));
     } catch (const std::exception&) {
     }
 }
@@ -190,6 +219,7 @@ void RosPublisher::stop() {}
 bool RosPublisher::isRunning() const { return false; }
 void RosPublisher::publish(const ProcessedFrame&) {}
 void RosPublisher::publishClasses(uint64_t, const OccupancyMap&) {}
+void RosPublisher::publishSegmentedCloud(uint64_t, const std::vector<vaiop::QtPoint>&, const std::vector<uint8_t>&) {}
 void RosPublisher::setClassNames(const std::vector<std::string>&) {}
 
 #endif

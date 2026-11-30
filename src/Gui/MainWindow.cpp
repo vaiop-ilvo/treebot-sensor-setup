@@ -292,6 +292,9 @@ void MainWindow::onSegmented(SegmentationWorker::Result result)
     if (result.frame && result.frame->live && result.classMap) {
         rosPublisher->publishClasses(result.frame->triggerTs, *result.classMap);
     }
+    if (result.frame && result.frame->live && result.cloud) {
+        rosPublisher->publishSegmentedCloud(result.frame->triggerTs, *result.cloud, result.labels);
+    }
     std::lock_guard<std::mutex> lock(latestMutex);
     latestSegmentation = std::move(result);
     if (!segmentationScheduled) {
