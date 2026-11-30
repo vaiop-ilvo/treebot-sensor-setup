@@ -49,6 +49,10 @@ struct RosConfig {
     std::string classTopic = "/occupancy_map/classes";
     bool publishOdom = true;
     std::string odomTopic = "/robot/odom";
+    bool publishPoints = true;      // Every scan (x, y, z), e.g. for localization in a map
+    std::string pointsTopic = "/lidar/points";
+    bool publishSegmentedPoints = true;     // Every segmented scan (x, y, z, rgb, label), segmentation colour mode
+    std::string segmentedPointsTopic = "/lidar/points_segmented";
 };
 
 struct SensorConfig {

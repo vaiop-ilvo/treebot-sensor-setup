@@ -19,6 +19,9 @@
 //   /occupancy_map/class_names    std_msgs/String  JSON {"class id": "name"}, latched (transient local)
 //   /robot/odom        nav_msgs/Odometry        odom -> base_link from the robot state (Redis): pose, measured
 //                                               longitudinal [m/s] and angular [rad/s] velocity
+//   /lidar/points      sensor_msgs/PointCloud2  every scan: x, y, z in the lidar frame (sensor-data QoS: best effort)
+//   /lidar/points_segmented  sensor_msgs/PointCloud2  every segmented scan: x, y, z, rgb, label (segmentation colour
+//                                               mode; the segmentation can skip scans)
 // publish() is called by the Processor thread for every live frame. Without ROS 2 (built without WITH_ROSBAG)
 // isAvailable() is false and start() fails.
 class RosPublisher {
@@ -36,6 +39,9 @@ public:
     void publish(const ProcessedFrame& frame);
     // A segmented scan: its occupancy map with the class layer
     void publishClasses(uint64_t stampUs, const OccupancyMap& classMap);
+    // A segmented scan: the cloud with the class per point (labels.size() == cloud.size())
+    void publishSegmentedCloud(uint64_t stampUs, const std::vector<vaiop::QtPoint>& cloud,
+                               const std::vector<uint8_t>& labels);
     void setClassNames(const std::vector<std::string>& names);
 
 private:

@@ -4,8 +4,11 @@
 // Only with ROS 2 (WITH_ROSBAG).
 #ifdef WITH_ROSBAG
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <vector>
 
 #include <Eigen/Geometry>
 
@@ -14,6 +17,10 @@
 #include <geometry_msgs/msg/transform_stamped.hpp>
 #include <nav_msgs/msg/occupancy_grid.hpp>
 #include <nav_msgs/msg/odometry.hpp>
+#include <sensor_msgs/msg/point_cloud2.hpp>
+#include <sensor_msgs/msg/point_field.hpp>
+
+#include <Lidar/QtPoint.h>
 
 #include <Utils/GroundPlane.h>
 #include <Utils/MetaData.hpp>
@@ -98,6 +105,71 @@ namespace rosmsg {
         odom.twist.twist.linear.x = robot.odomLngSpeed;     // [m/s]
         odom.twist.twist.angular.z = robot.odomAngSpeed;    // [rad/s]
         return odom;
+    }
+
+    inline sensor_msgs::msg::PointField pointField(const char* name, uint32_t offset, uint8_t datatype)
+    {
+        sensor_msgs::msg::PointField f;
+        f.name = name;
+        f.offset = offset;
+        f.datatype = datatype;
+        f.count = 1;
+        return f;
+    }
+
+    // /lidar/points: x, y, z (float32) in the lidar frame
+    inline sensor_msgs::msg::PointCloud2 toPointCloud(uint64_t stampUs, const std::vector<vaiop::QtPoint>& cloud)
+    {
+        using sensor_msgs::msg::PointField;
+        sensor_msgs::msg::PointCloud2 msg;
+        msg.header.stamp = toStamp(stampUs);
+        msg.header.frame_id = LIDAR_FRAME;
+        msg.height = 1;
+        msg.width = static_cast<uint32_t>(cloud.size());
+        msg.fields = {pointField("x", 0, PointField::FLOAT32), pointField("y", 4, PointField::FLOAT32),
+                      pointField("z", 8, PointField::FLOAT32)};
+        msg.is_bigendian = false;
+        msg.point_step = 12;
+        msg.row_step = msg.point_step * msg.width;
+        msg.is_dense = true;
+        msg.data.resize(static_cast<size_t>(msg.row_step));
+        for (size_t i = 0; i < cloud.size(); ++i) {
+            const float xyz[3] = {cloud[i].position.x(), cloud[i].position.y(), cloud[i].position.z()};
+            std::memcpy(msg.data.data() + i * msg.point_step, xyz, sizeof(xyz));
+        }
+        return msg;
+    }
+
+    // /lidar/points_segmented: x, y, z, rgb (class colour, packed 0x00RRGGBB in a float as PCL and RViz expect),
+    // label (uint8 class id, 255 = no class). labels.size() must equal cloud.size().
+    inline sensor_msgs::msg::PointCloud2 toSegmentedCloud(uint64_t stampUs, const std::vector<vaiop::QtPoint>& cloud,
+                                                          const std::vector<uint8_t>& labels)
+    {
+        using sensor_msgs::msg::PointField;
+        sensor_msgs::msg::PointCloud2 msg;
+        msg.header.stamp = toStamp(stampUs);
+        msg.header.frame_id = LIDAR_FRAME;
+        msg.height = 1;
+        msg.width = static_cast<uint32_t>(cloud.size());
+        msg.fields = {pointField("x", 0, PointField::FLOAT32), pointField("y", 4, PointField::FLOAT32),
+                      pointField("z", 8, PointField::FLOAT32), pointField("rgb", 12, PointField::FLOAT32),
+                      pointField("label", 16, PointField::UINT8)};
+        msg.is_bigendian = false;
+        msg.point_step = 20;
+        msg.row_step = msg.point_step * msg.width;
+        msg.is_dense = true;
+        msg.data.assign(static_cast<size_t>(msg.row_step), 0);
+        auto channel = [](float c) { return static_cast<uint32_t>(std::clamp(c, 0.0f, 1.0f) * 255.0f + 0.5f); };
+        for (size_t i = 0; i < cloud.size(); ++i) {
+            const vaiop::QtPoint& p = cloud[i];
+            const float xyz[3] = {p.position.x(), p.position.y(), p.position.z()};
+            const uint32_t rgb = (channel(p.color.x()) << 16) | (channel(p.color.y()) << 8) | channel(p.color.z());
+            uint8_t* out = msg.data.data() + i * msg.point_step;
+            std::memcpy(out, xyz, sizeof(xyz));
+            std::memcpy(out + 12, &rgb, sizeof(rgb));
+            out[16] = labels[i];
+        }
+        return msg;
     }
 }
 

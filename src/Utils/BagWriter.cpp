@@ -53,16 +53,6 @@ namespace {
         return "cam" + std::to_string(camera + 1);
     }
 
-    sensor_msgs::msg::PointField field(const std::string& name, uint32_t offset, uint8_t datatype)
-    {
-        sensor_msgs::msg::PointField f;
-        f.name = name;
-        f.offset = offset;
-        f.datatype = datatype;
-        f.count = 1;
-        return f;
-    }
-
 #ifdef WITH_GRID_MAP
     // grid_map layout: matrix rows along x, columns along y, index (0, 0) at the corner with the largest x and y,
     // stored column major (as grid_map_ros::GridMapRosConverter::toMessage)
@@ -346,23 +336,7 @@ void BagWriter::writeScan(uint64_t stampUs, std::shared_ptr<const std::vector<va
         return;
     }
     impl->enqueue([this, stampUs, cloud]() {
-        sensor_msgs::msg::PointCloud2 msg;
-        msg.header.stamp = toStamp(stampUs);
-        msg.header.frame_id = LIDAR_FRAME;
-        msg.height = 1;
-        msg.width = static_cast<uint32_t>(cloud->size());
-        msg.fields = {field("x", 0, sensor_msgs::msg::PointField::FLOAT32), field("y", 4, sensor_msgs::msg::PointField::FLOAT32),
-                      field("z", 8, sensor_msgs::msg::PointField::FLOAT32)};
-        msg.is_bigendian = false;
-        msg.point_step = 12;
-        msg.row_step = msg.point_step * msg.width;
-        msg.is_dense = true;
-        msg.data.resize(static_cast<size_t>(msg.row_step));
-        for (size_t i = 0; i < cloud->size(); ++i) {
-            const float xyz[3] = {(*cloud)[i].position.x(), (*cloud)[i].position.y(), (*cloud)[i].position.z()};
-            std::memcpy(msg.data.data() + i * msg.point_step, xyz, sizeof(xyz));
-        }
-        impl->write(msg, "/lidar/points", stampUs);
+        impl->write(toPointCloud(stampUs, *cloud), "/lidar/points", stampUs);
     });
 }
 
@@ -405,31 +379,7 @@ void BagWriter::writeSegmentedScan(uint64_t stampUs, std::shared_ptr<const std::
     }
     auto sharedLabels = std::make_shared<const std::vector<uint8_t>>(std::move(labels));
     impl->enqueue([this, stampUs, cloud, sharedLabels]() {
-        sensor_msgs::msg::PointCloud2 msg;
-        msg.header.stamp = toStamp(stampUs);
-        msg.header.frame_id = LIDAR_FRAME;
-        msg.height = 1;
-        msg.width = static_cast<uint32_t>(cloud->size());
-        // rgb: packed 0x00RRGGBB in a float, as PCL and RViz expect
-        msg.fields = {field("x", 0, sensor_msgs::msg::PointField::FLOAT32), field("y", 4, sensor_msgs::msg::PointField::FLOAT32),
-                      field("z", 8, sensor_msgs::msg::PointField::FLOAT32), field("rgb", 12, sensor_msgs::msg::PointField::FLOAT32),
-                      field("label", 16, sensor_msgs::msg::PointField::UINT8)};
-        msg.is_bigendian = false;
-        msg.point_step = 20;
-        msg.row_step = msg.point_step * msg.width;
-        msg.is_dense = true;
-        msg.data.assign(static_cast<size_t>(msg.row_step), 0);
-        for (size_t i = 0; i < cloud->size(); ++i) {
-            const vaiop::QtPoint& p = (*cloud)[i];
-            const float xyz[3] = {p.position.x(), p.position.y(), p.position.z()};
-            auto channel = [](float c) { return static_cast<uint32_t>(std::clamp(c, 0.0f, 1.0f) * 255.0f + 0.5f); };
-            const uint32_t rgb = (channel(p.color.x()) << 16) | (channel(p.color.y()) << 8) | channel(p.color.z());
-            uint8_t* out = msg.data.data() + i * msg.point_step;
-            std::memcpy(out, xyz, sizeof(xyz));
-            std::memcpy(out + 12, &rgb, sizeof(rgb));
-            out[16] = (*sharedLabels)[i];
-        }
-        impl->write(msg, "/lidar/points_segmented", stampUs);
+        impl->write(toSegmentedCloud(stampUs, *cloud, *sharedLabels), "/lidar/points_segmented", stampUs);
     });
 }
 

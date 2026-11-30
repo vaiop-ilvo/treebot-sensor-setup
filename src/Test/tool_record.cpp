@@ -54,13 +54,27 @@ int recordCommand(int argc, char* argv[])
     const CameraColorizer colorizer(calibs);
     Recorder recorder(config, calibs);
 
+    // Before the segmentation worker that publishes on it (and destroyed after it)
+    RosPublisher rosPublisher;
+    if (config.ros.enabled) {
+        std::string rosError;
+        if (rosPublisher.start(config.ros, rosError)) {
+            std::cout << "Publishing the live topics (" << config.ros.occupancyTopic << ", " << config.ros.pointsTopic << ", ...)" << "\n";
+        } else {
+            std::cerr << rosError << "\n";
+        }
+    }
+
     std::unique_ptr<SegmentationWorker> segmentation;
     std::atomic<uint64_t> segmented{0};
     if (segment) {
         segmentation = std::make_unique<SegmentationWorker>(config.segmentation, config.occupancyMap, colorizer,
-            [&recorder, &segmented](SegmentationWorker::Result result) {
+            [&recorder, &segmented, &rosPublisher](SegmentationWorker::Result result) {
                 if (result.frame && result.frame->record) {
                     recorder.writeSegmentation(*result.frame, result.cloud, result.labels, result.classMap);
+                }
+                if (result.frame && result.frame->live && result.cloud) {
+                    rosPublisher.publishSegmentedCloud(result.frame->triggerTs, *result.cloud, result.labels);
                 }
                 segmented++;
             });
@@ -69,21 +83,13 @@ int recordCommand(int argc, char* argv[])
             return 1;
         }
         recorder.setClassNames(segmentation->classNames());
+        rosPublisher.setClassNames(segmentation->classNames());
         std::cout << "Segmentation on the " << Segmenter::deviceName(segmentation->deviceStatus().device) << "\n";
     }
 
     // Processing delay: from the trigger to the end of the processing
     std::mutex statsMutex;
     uint64_t processed = 0, delaySumUs = 0, delayMaxUs = 0;
-    RosPublisher rosPublisher;
-    if (config.ros.enabled) {
-        std::string rosError;
-        if (rosPublisher.start(config.ros, rosError)) {
-            std::cout << "Publishing the occupancy map on " << config.ros.occupancyTopic << "\n";
-        } else {
-            std::cerr << rosError << "\n";
-        }
-    }
     Processor processor(config.occupancyMap, colorizer, &recorder, segmentation.get(),
         [&](std::shared_ptr<const ProcessedFrame> frame) {
             const uint64_t delay = hostTimeMicros() - frame->frame->triggerTs;
