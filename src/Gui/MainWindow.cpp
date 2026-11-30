@@ -34,6 +34,7 @@ namespace {
             sample.ip = sample.meta.ip;
             sample.open = true;
             sample.fps = sample.meta.fps;
+            sample.exposureUs = sample.meta.exposureUs;
             sample.frameId = sample.meta.frameId;
             if (i < recorded.images.size() && !recorded.images[i].isNull()) {
                 const QImage rgb = recorded.images[i].convertToFormat(QImage::Format_RGB888);
@@ -241,7 +242,7 @@ void MainWindow::onConnected(const Acquisition::Connection& connection)
     for (size_t i = 0; i < cameraWidgets.size() && i < connection.cameraErrors.size(); ++i) {
         const std::string& ip = config.cameras[i].ip;
         if (connection.cameraErrors[i].empty()) {
-            cameraWidgets[i]->setInfo(ip, 0.0, 0, Theme::Status::Waiting);
+            cameraWidgets[i]->setInfo(ip, 0.0, 0.0, 0, Theme::Status::Waiting);
             cameraWidgets[i]->setRotation(connection.cameraRotations[i]);
             cameraWidgets[i]->onRotateClicked([this, i]() { cameraWidgets[i]->setRotation(acquisition->rotateCamera(i)); });
         } else {
@@ -327,7 +328,7 @@ void MainWindow::showFrame(const ProcessedFrame& processed)
         if (i >= frame.cameras.size()) {
             if (!frame.live) {
                 tile->showMessage("Not in this recording");
-                tile->setInfo("", 0.0, 0, Theme::Status::Offline);
+                tile->setInfo("", 0.0, 0.0, 0, Theme::Status::Offline);
             }
             continue;
         }
@@ -340,13 +341,13 @@ void MainWindow::showFrame(const ProcessedFrame& processed)
             if (!(showingOverlay() && frame.cloud)) {
                 tile->setImage(toQImage(camera.image));
             }
-            tile->setInfo(camera.ip, camera.meta.fps, camera.meta.frameId, Theme::Status::Ok);
+            tile->setInfo(camera.ip, camera.meta.fps, camera.meta.exposureUs, camera.meta.frameId, Theme::Status::Ok);
         } else {
             if (!frame.live) {
                 tile->showMessage(camera.meta.imPath.empty() ? "No image in this row"
                                                              : QString("Cannot read %1").arg(QString::fromStdString(camera.meta.imPath)));
             }
-            tile->setInfo(camera.ip, camera.fps, camera.frameId, Theme::Status::Waiting);
+            tile->setInfo(camera.ip, camera.fps, camera.exposureUs, camera.frameId, Theme::Status::Waiting);
         }
     }
 

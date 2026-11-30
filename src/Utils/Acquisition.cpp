@@ -15,6 +15,8 @@ namespace {
     constexpr auto SOFT_TRIGGER_PERIOD = std::chrono::milliseconds(100);
     // Longest wait for a lidar scan in one loop, so the camera rows complete in time
     constexpr double LIDAR_WAIT_SEC = 0.005;
+    // The lidar and camera clocks drift apart (~0.1 ms/s): map them to host time again this often
+    constexpr auto RESYNC_PERIOD = std::chrono::seconds(60);
 
     uint64_t hostTimeMicros()
     {
@@ -100,6 +102,7 @@ void Acquisition::connect()
         cameras.push_back(camera);
     }
     lastSequence.assign(cameras.size(), 0);
+    cameraAligned.assign(cameras.size(), false);
     rotationWarned.assign(cameras.size(), false);
 
     // Lidar
@@ -111,14 +114,31 @@ void Acquisition::connect()
         connection.lidarError = e.what();
     }
 
-    // Reset them back-to-back to sync their timers
-    if (lidar) {
-        lidar->resetTimestamp();
-    }
+    // Rough start reference (host time); a camera is put on the lidar's time once it has frames
     for (auto& camera : cameras) {
         camera->resetTimestamp();
     }
+    if (lidar) {
+        lidar->resetTimestamp();
+    }
+    lastResync = std::chrono::steady_clock::now();
     onConnected(connection);
+}
+
+void Acquisition::resyncClocks()
+{
+    // The lidar on host time; the cameras, triggered by the lidar, on the lidar's time (or on host time without lidar)
+    if (lidar) {
+        lidar->resetTimestamp();
+    }
+    for (size_t i = 0; i < cameras.size(); ++i) {
+        if (lidar && lidar->getScanCount() > 0) {
+            cameraAligned[i] = cameras[i]->alignTo(lidar->getTimeStamp(), lidar->getArrivalTime());
+        } else {
+            cameras[i]->resetTimestamp();
+        }
+    }
+    lastResync = std::chrono::steady_clock::now();
 }
 
 void Acquisition::run()
@@ -132,6 +152,17 @@ void Acquisition::run()
             continue;
         }
         if (trigger) {
+            // Right after a scan arrived (before the row's processing), so the lidar is re-anchored on a fresh scan
+            if (std::chrono::steady_clock::now() - lastResync >= RESYNC_PERIOD) {
+                resyncClocks();
+            } else if (lidar) {
+                // A camera that has no frames yet (at start-up) is aligned on the first scan once it has
+                for (size_t i = 0; i < cameras.size(); ++i) {
+                    if (!cameraAligned[i] && cameras[i]->isAcquiring()) {
+                        cameraAligned[i] = cameras[i]->alignTo(lidar->getTimeStamp(), lidar->getArrivalTime());
+                    }
+                }
+            }
             startRow();
         }
         // Finish the rows in trigger order; a row waiting for its cameras never delays the next trigger
@@ -206,6 +237,7 @@ void Acquisition::finishRow(Pending& row)
         sample.ip = camera.getIp();
         sample.open = camera.isOpen();
         sample.fps = camera.getFps();
+        sample.exposureUs = camera.getExposureTime();
         sample.frameId = camera.getFrameId();
         sample.meta.ip = sample.ip;
 

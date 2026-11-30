@@ -39,6 +39,7 @@ struct CameraMetaData {
     uint64_t frameId = 0;
     uint64_t ts = 0; // Host time in microseconds since epoch
     double fps = 0.0;
+    double exposureUs = 0.0; // Exposure time in microseconds, 0 = unknown
     std::string ip;
     std::string imPath; // Path to saved image file
 };

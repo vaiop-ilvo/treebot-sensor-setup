@@ -47,10 +47,11 @@ void CameraWidget::showMessage(const QString& text) {
     imageWidget->setPlaceholderText(text);
 }
 
-void CameraWidget::setInfo(const std::string& ip, double fps, uint64_t frameId, Theme::Status status) {
+void CameraWidget::setInfo(const std::string& ip, double fps, double exposureUs, uint64_t frameId, Theme::Status status) {
     header->setAddress(QString::fromStdString(ip));
     header->setStatus(status, status == Theme::Status::Ok ? "Streaming" : "No new frame");
-    header->setStats(QString("%1 fps  #%2").arg(fps, 4, 'f', 1).arg(frameId));
+    const QString exposure = exposureUs > 0.0 ? QString("  %1 ms").arg(exposureUs / 1000.0, 0, 'f', 2) : QString();
+    header->setStats(QString("%1 fps%2  #%3").arg(fps, 4, 'f', 1).arg(exposure).arg(frameId));
 }
 
 void CameraWidget::setOffline(const std::string& ip, const QString& reason) {

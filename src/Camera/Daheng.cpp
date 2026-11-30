@@ -131,10 +131,44 @@ void Daheng::resetTimestamp()
         return;
     }
 
-    // reset timestamp
-    GXSendCommand(hDevice, GX_COMMAND_TIMESTAMP_RESET);
+    // Latch the running counter instead of resetting it, so frames in flight keep a consistent timestamp
+    GX_STATUS emStatus = GXSendCommand(hDevice, GX_COMMAND_TIMESTAMP_LATCH);
     auto now = std::chrono::system_clock::now();
-    tsRef = std::chrono::time_point_cast<std::chrono::microseconds>(now).time_since_epoch().count();
+    int64_t ticks = 0;
+    if (emStatus == GX_STATUS_SUCCESS) {
+        emStatus = GXGetInt(hDevice, GX_INT_TIMESTAMP_LATCH_VALUE, &ticks);
+    }
+    if (emStatus != GX_STATUS_SUCCESS) {
+        GetErrorString(emStatus);
+        return;     // Keep the previous reference
+    }
+    // Camera counts per 8 ns -> microseconds, as in acquisitionLoop
+    const uint64_t nowUs = std::chrono::time_point_cast<std::chrono::microseconds>(now).time_since_epoch().count();
+    tsRef = nowUs - static_cast<uint64_t>(ticks * 8 / 1000);
+}
+
+bool Daheng::alignTo(uint64_t scanTs, uint64_t scanArrivalUs)
+{
+    constexpr uint64_t PERIOD_US = 100000;     // 10 Hz trigger
+    std::lock_guard<std::mutex> lock(imageMutex);
+    const Frame* own = nullptr;
+    for (const Frame& f : recentFrames) {
+        if (f.arrivalUs <= scanArrivalUs && f.arrivalUs + PERIOD_US > scanArrivalUs) {
+            own = &f;       // Oldest first, so the last match is the newest
+        }
+    }
+    if (own == nullptr) {
+        return false;
+    }
+    // Shift the reference so the frame's exposure start lands on the scan; the stored frames move along
+    const uint64_t shift = scanTs - (own->ts - static_cast<uint64_t>(own->exposureUs));   // Wraps for a negative shift
+    tsRef.fetch_add(shift);
+    for (Frame& f : recentFrames) {
+        f.ts += shift;
+    }
+    std::cout << "<Clock aligned to lidar (" << ip << "): shift " << static_cast<int64_t>(shift) / 1000.0
+              << " ms, frame arrived " << (scanArrivalUs - own->arrivalUs) / 1000.0 << " ms before the scan>" << std::endl;
+    return true;
 }
 
 const std::string& Daheng::getName() const
@@ -162,6 +196,23 @@ double Daheng::getFps() const
     return fps.load();
 }
 
+double Daheng::getExposureTime() const
+{
+    return exposureUs.load();
+}
+
+bool Daheng::readExposureTime()
+{
+    GX_FLOAT_VALUE value;
+    GX_STATUS emStatus = GXGetFloatValue(hDevice, "ExposureTime", &value);
+    if (emStatus != GX_STATUS_SUCCESS) {
+        GetErrorString(emStatus);
+        return false;
+    }
+    exposureUs.store(value.dCurValue);
+    return true;
+}
+
 uint64_t Daheng::getFrameId() const
 {
     return frameId.load();
@@ -182,6 +233,7 @@ void Daheng::getMetaData(CameraMetaData& cameraMetaData) const
     cameraMetaData.frameId = getFrameId();
     cameraMetaData.ts = getTimeStamp();
     cameraMetaData.fps = getFps();
+    cameraMetaData.exposureUs = getExposureTime();
     cameraMetaData.ip = ip;
 }
 
@@ -190,6 +242,7 @@ void Daheng::getMetaData(const Frame& frame, CameraMetaData& cameraMetaData) con
     cameraMetaData.frameId = frame.frameId;
     cameraMetaData.ts = frame.ts;
     cameraMetaData.fps = getFps();
+    cameraMetaData.exposureUs = frame.exposureUs;
     cameraMetaData.ip = ip;
 }
 
@@ -271,6 +324,16 @@ void Daheng::acquisitionLoop()
         GetErrorString(emStatus);
     }
 
+    // Exposure time: not delivered with the frame, so read the node here. With auto exposure it can change on its own,
+    // then it is re-read in the loop (throttled, after the buffer is handed back, so frames are not delayed).
+    exposureUs.store(0.0);
+    bool exposureOk = readExposureTime();
+    bool exposureAuto = false;
+    emStatus = GXGetEnumValue(hDevice, "ExposureAuto", &emValue);
+    if (emStatus == GX_STATUS_SUCCESS) {
+        exposureAuto = emValue.stCurValue.nCurValue != GX_EXPOSURE_AUTO_OFF;
+    }
+
     //Start acquisition
     emStatus = GXStreamOn(hDevice);
     if (emStatus != GX_STATUS_SUCCESS) {
@@ -287,6 +350,7 @@ void Daheng::acquisitionLoop()
 
     // Timing for fps
     auto tic = std::chrono::steady_clock::now();
+    auto lastExposureRead = tic;
 
     while (bAcquisitionFlag.load())
     {
@@ -352,7 +416,9 @@ void Daheng::acquisitionLoop()
             {
                 std::lock_guard<std::mutex> lock(imageMutex);
                 image = frameImage;
-                recentFrames.push_back({frameImage, newFrameId, getTimeStamp(), frameSequence.load() + 1});
+                const uint64_t arrivalUs = std::chrono::time_point_cast<std::chrono::microseconds>(
+                    std::chrono::system_clock::now()).time_since_epoch().count();
+                recentFrames.push_back({frameImage, newFrameId, getTimeStamp(), frameSequence.load() + 1, exposureUs.load(), arrivalUs});
                 if (recentFrames.size() > RECENT_FRAME_NUM) {
                     recentFrames.pop_front();
                 }
@@ -368,6 +434,15 @@ void Daheng::acquisitionLoop()
         {
             GetErrorString(emStatus);
             break;
+        }
+
+        // Re-read the exposure time under auto exposure; stop trying after a failure (the error is printed once)
+        if (exposureAuto && exposureOk) {
+            auto now = std::chrono::steady_clock::now();
+            if (now - lastExposureRead >= std::chrono::milliseconds(EXPOSURE_POLL_MS)) {
+                lastExposureRead = now;
+                exposureOk = readExposureTime();
+            }
         }
     }
     std::cout << "<Acquisition thread Exit! (" << ip << ")>" << std::endl;

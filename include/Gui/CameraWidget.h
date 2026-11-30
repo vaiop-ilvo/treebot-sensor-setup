@@ -14,7 +14,8 @@ public:
     CameraWidget(const QString& name = "Camera", QWidget* parent = nullptr);
 
     void setImage(const QImage& image);
-    void setInfo(const std::string& ip, double fps, uint64_t frameId, Theme::Status status);
+    // exposureUs: exposure time in microseconds, 0 = unknown (not shown)
+    void setInfo(const std::string& ip, double fps, double exposureUs, uint64_t frameId, Theme::Status status);
     void setOffline(const std::string& ip, const QString& reason);
     // Removes the image and shows the text instead
     void showMessage(const QString& text);

@@ -34,7 +34,7 @@ namespace {
             const CameraMetaData& cam = frame.cameras[i].meta;
             camerasJson.append(QJsonObject{{"valid", cam.valid}, {"ip", QString::fromStdString(frame.cameras[i].ip)},
                                            {"ts", static_cast<double>(cam.ts)}, {"frame_id", static_cast<double>(cam.frameId)},
-                                           {"fps", cam.fps}, {"image_stamp", stamp(i < imageStamps.size() ? imageStamps[i] : 0)}});
+                                           {"fps", cam.fps}, {"exposure", cam.exposureUs}, {"image_stamp", stamp(i < imageStamps.size() ? imageStamps[i] : 0)}});
         }
         const RobotMetaData& robot = frame.robot;
         QJsonObject redis;
@@ -68,7 +68,7 @@ std::vector<std::string> folderLogHeader(int nCameras, const std::vector<std::st
     std::vector<std::string> header = {"timestamp", "lidar_ip", "lidar_ts", "lidar_frame_id", "lidar_fps", "lidar_pc_path"};
     for (int i = 1; i <= nCameras; ++i) {
         const std::string cam = "cam" + std::to_string(i);
-        for (const char* field : {"_ip", "_ts", "_frame_id", "_fps", "_im_path"}) {
+        for (const char* field : {"_ip", "_ts", "_frame_id", "_fps", "_exposure", "_im_path"}) {
             header.push_back(cam + field);
         }
     }

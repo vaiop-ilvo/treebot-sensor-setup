@@ -113,6 +113,7 @@ bool Recording::open(const QString& folder, QString& error)
             camMetaData.valid = camMetaData.ts != 0;
             camMetaData.frameId = field(cam + "_frame_id").toULongLong();
             camMetaData.fps = field(cam + "_fps").toDouble();
+            camMetaData.exposureUs = field(cam + "_exposure").toDouble();
             camMetaData.imPath = field(cam + "_im_path").toStdString();
         }
 

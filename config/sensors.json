@@ -12,10 +12,15 @@
     "host": "treebot",
     "port": 6379,
     "keys": [
-      "pc.gps.fix",
-      "pc.gps.ground_speed",
       "plc.monitor.navigation.velocity.longitudinal",
       "plc.monitor.navigation.velocity.angular",
+      "plc.monitor.battery.power",
+      "plc.monitor.battery.current",
+      "plc.monitor.state.park",
+      "plc.monitor.state.slow",
+      "plc.monitor.state.normal",
+      "pc.gps.fix",
+      "pc.gps.ground_speed",
       { "key": "gps.ref.state", "type": "json" }
     ]
   },

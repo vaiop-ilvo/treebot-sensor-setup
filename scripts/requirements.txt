@@ -1,4 +1,4 @@
-# Python packages for the scripts in this folder (bag_viewer.py, dwa_navigate.py).
+# Python packages for the scripts in this folder (bag_viewer.py, dwa_navigate.py, timing_analysis.ipynb).
 #
 #   python3 -m venv scripts/.venv
 #   scripts/.venv/bin/pip install -r scripts/requirements.txt
@@ -18,3 +18,6 @@ PyYAML>=6.0,<7
 # dwa_navigate.py: Redis access to the robot (ARTOF framework) and the obstacle search
 artof-utils>=0.0.6
 scipy>=1.11
+# timing_analysis.ipynb: charts and the notebook itself (run: scripts/.venv/bin/jupyter lab scripts/timing_analysis.ipynb)
+matplotlib>=3.8,<3.10
+jupyterlab>=4.0

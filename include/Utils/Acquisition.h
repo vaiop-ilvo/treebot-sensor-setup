@@ -69,9 +69,13 @@ private:
     std::vector<uint64_t> lastSequence;             // Frame of the previous row per camera
     std::vector<bool> rotationWarned;
     std::chrono::steady_clock::time_point lastSoftTrigger;
+    std::chrono::steady_clock::time_point lastResync;
+    std::vector<bool> cameraAligned;                // Camera clock put on the lidar's time (Daheng::alignTo)
 
     void run();
     void connect();
+    // Maps the lidar and camera clocks to host time again (they drift apart)
+    void resyncClocks();
     bool waitForTrigger();
     void startRow();
     bool rowComplete(const Pending& row) const;

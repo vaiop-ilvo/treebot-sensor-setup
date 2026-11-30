@@ -28,6 +28,7 @@ private:
     double fps = 0.0;
     uint64_t ts = 0;
     uint64_t tsRef = 0;
+    uint64_t arrivalUs = 0;     // Host time [us since epoch] when the last scan was received
     std::chrono::steady_clock::time_point tic;
 
     std::optional<ouster::sdk::core::XYZLut> xyz_lut_;
@@ -46,6 +47,8 @@ public:
     std::shared_ptr<std::vector<vaiop::QtPoint>> getPointCloud();
     const std::string& getIp() const;
     double getFps() const;
+    // Host time [us since epoch] when the last scan was received
+    uint64_t getArrivalTime() const;
     uint64_t getTimeStamp() const;
     uint64_t getFrameId() const;
     uint64_t getScanCount() const;

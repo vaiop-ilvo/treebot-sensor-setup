@@ -57,12 +57,11 @@ Ouster::Ouster(const std::string& ip) : ip(ip)
 
 void Ouster::resetTimestamp()
 {
-    // Wait for a scan so ts holds a real sensor time.
+    // At start-up: wait for a scan so ts holds a real sensor time. Later the caller has just received a scan.
     // A scan performs better than the http readout of the system time (api/v1/time/system).
-    for (int attempt = 0; attempt < 10 && !scan(0.2); ++attempt) {}
+    for (int attempt = 0; scanCount == 0 && attempt < 10 && !scan(0.2); ++attempt) {}
 
-    auto now = std::chrono::system_clock::now();
-    tsRef = std::chrono::time_point_cast<std::chrono::microseconds>(now).time_since_epoch().count() - ts;
+    tsRef = arrivalUs - ts;
 }
 
 bool Ouster::scan(double timeoutSec)
@@ -75,6 +74,8 @@ bool Ouster::scan(double timeoutSec)
     }
 
     scan_ = std::move(result.second);
+    const uint64_t nowUs = std::chrono::time_point_cast<std::chrono::microseconds>(
+        std::chrono::system_clock::now()).time_since_epoch().count();
 
     // Update frameId
     uint64_t newFrameId = scan_->frame_id;
@@ -91,6 +92,7 @@ bool Ouster::scan(double timeoutSec)
     tic = toc;
     frameId = newFrameId;
     scanCount++;
+    arrivalUs = nowUs;
 
     // Update timestamp from the first valid column
     auto status = scan_->status();
@@ -156,6 +158,11 @@ uint64_t Ouster::getFrameId() const
 uint64_t Ouster::getScanCount() const
 {
     return scanCount;
+}
+
+uint64_t Ouster::getArrivalTime() const
+{
+    return arrivalUs;
 }
 
 uint64_t Ouster::getTimeStamp() const

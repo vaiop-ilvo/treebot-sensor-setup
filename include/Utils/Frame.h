@@ -20,6 +20,7 @@ struct CameraSample {
     std::string ip;
     bool open = false;              // The camera could be opened
     double fps = 0.0;               // Live status, for the camera tile
+    double exposureUs = 0.0;        // Live status, for the camera tile [us], 0 = unknown
     uint64_t frameId = 0;
     bool newFrame = false;          // A frame for this row: close to the trigger and not used by the previous row
     cv::Mat image;                  // RGB, the frame of this row (newFrame)

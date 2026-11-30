@@ -92,9 +92,10 @@ def csv_row(row, header, written_cloud, written_images, extra_keys):
         cam = row["cameras"][i] if i < len(row["cameras"]) else None
         if cam is not None and cam["valid"]:
             path = "cam%d/%06d.png" % (i + 1, row["row"]) if written_images[i] else ""
-            fields += [cam["ip"], iso_time(cam["ts"]), str(int(cam["frame_id"])), short_number(cam["fps"]), csv_field(path)]
+            fields += [cam["ip"], iso_time(cam["ts"]), str(int(cam["frame_id"])), short_number(cam["fps"]),
+                       short_number(cam.get("exposure", 0)), csv_field(path)]
         else:
-            fields += [cam["ip"] if cam is not None else "", "", "", "", ""]
+            fields += [cam["ip"] if cam is not None else "", "", "", "", "", ""]
     robot = row["robot"]
     if robot["valid"]:
         for name in ROBOT_FIELDS:
